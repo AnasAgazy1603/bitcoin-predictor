@@ -474,49 +474,49 @@ elif "Prediksi" in menu:
         st.markdown('<p class="section-header">🥇 Gold Close (Harga Emas)</p>', unsafe_allow_html=True)
         gold_close = st.number_input(
             "Harga Emas (USD/troy oz)",
-            min_value=float(stats['gold_close']['min']),
-            max_value=float(stats['gold_close']['max']),
+            min_value=0.0,
+            max_value=None,
             value=float(stats['gold_close']['mean']),
             step=10.0, key='gold',
-            help=f"Range dataset: ${stats['gold_close']['min']:.0f} – ${stats['gold_close']['max']:.0f}"
+            help=f"Rata-rata historis: ${stats['gold_close']['mean']:.0f}"
         )
 
         st.markdown('<p class="section-header">📈 S&P500 Close</p>', unsafe_allow_html=True)
         sp500_close = st.number_input(
             "Indeks S&P500",
-            min_value=float(stats['sp500_close']['min']),
-            max_value=float(stats['sp500_close']['max']),
+            min_value=0.0,
+            max_value=None,
             value=float(stats['sp500_close']['mean']),
             step=10.0, key='sp500',
-            help=f"Range dataset: {stats['sp500_close']['min']:.0f} – {stats['sp500_close']['max']:.0f}"
+            help=f"Rata-rata historis: {stats['sp500_close']['mean']:.0f}"
         )
 
         st.markdown('<p class="section-header">💵 DXY Close (Indeks Dollar)</p>', unsafe_allow_html=True)
         dxy_close = st.number_input(
             "US Dollar Index",
-            min_value=float(stats['dxy_close']['min']),
-            max_value=float(stats['dxy_close']['max']),
+            min_value=0.0,
+            max_value=None,
             value=float(stats['dxy_close']['mean']),
             step=0.1, key='dxy',
-            help=f"Range dataset: {stats['dxy_close']['min']:.1f} – {stats['dxy_close']['max']:.1f}"
+            help=f"Rata-rata historis: {stats['dxy_close']['mean']:.1f}"
         )
 
     with col2:
         st.markdown('<p class="section-header">₿ BTC Close Price</p>', unsafe_allow_html=True)
         close = st.number_input(
             "Harga BTC Hari Ini (USD)",
-            min_value=float(stats['close']['min']),
-            max_value=float(stats['close']['max']),
+            min_value=0.0,
+            max_value=None,
             value=float(stats['close']['mean']),
             step=100.0, key='close',
-            help=f"Range dataset: ${stats['close']['min']:.0f} – ${stats['close']['max']:.0f}"
+            help=f"Rata-rata historis: ${stats['close']['mean']:.0f}"
         )
 
         st.markdown('<p class="section-header">😱 Fear & Greed Index</p>', unsafe_allow_html=True)
         fng_score = st.slider(
             "Skor (0=Extreme Fear, 100=Extreme Greed)",
-            min_value=int(stats['fng_score']['min']),
-            max_value=int(stats['fng_score']['max']),
+            min_value=0,
+            max_value=100,
             value=int(stats['fng_score']['mean']),
             key='fng'
         )
@@ -525,14 +525,14 @@ elif "Prediksi" in menu:
 
         st.markdown('<p class="section-header">📉 BTC Volatilitas 14 Hari</p>', unsafe_allow_html=True)
         btc_vol_14d = st.number_input(
-            "Volatilitas 14 Hari (0.00 – 0.10)",
-            min_value=float(stats['btc_vol_14d']['min']),
-            max_value=float(stats['btc_vol_14d']['max']),
+            "Volatilitas 14 Hari",
+            min_value=0.0,
+            max_value=None,
             value=float(stats['btc_vol_14d']['mean']),
             step=0.001, format="%.4f", key='vol14',
-            help=f"Range dataset: {stats['btc_vol_14d']['min']:.4f} – {stats['btc_vol_14d']['max']:.4f}"
+            help=f"Rata-rata historis: {stats['btc_vol_14d']['mean']:.4f}"
         )
-
+        
     st.markdown("---")
 
     # Random seed info
