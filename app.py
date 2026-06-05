@@ -7,6 +7,9 @@ import os
 import matplotlib.pyplot as plt
 import matplotlib.patches as mpatches
 import seaborn as sns
+import plotly.graph_objects as go
+import plotly.express as px
+from plotly.subplots import make_subplots
 from datetime import datetime
 import warnings
 warnings.filterwarnings('ignore')
@@ -274,32 +277,50 @@ with st.sidebar:
 
 
 # ══════════════════════════════════════════════════════════════════════════════
-# MENU 1 — DATASET & VISUALISASI
+# MENU 1 — DATASET & VISUALISASI (INTERACTIVE)
 # ══════════════════════════════════════════════════════════════════════════════
+
+# Plotly layout base config
+PLOTLY_LAYOUT = dict(
+    paper_bgcolor='#0a0e1a',
+    plot_bgcolor='#0f1629',
+    font=dict(color='#94a3b8', family='Space Mono, monospace', size=11),
+    title_font=dict(color='#e2e8f0', size=14),
+    xaxis=dict(gridcolor='#1e3a5f', zerolinecolor='#1e3a5f'),
+    yaxis=dict(gridcolor='#1e3a5f', zerolinecolor='#1e3a5f'),
+    legend=dict(bgcolor='#0f1629', bordercolor='#1e3a5f', borderwidth=1),
+    margin=dict(l=50, r=30, t=50, b=40),
+    hovermode='x unified',
+)
+
 if "Dataset" in menu:
+    df['date'] = pd.to_datetime(df['date'])
+
     st.markdown("""
     <div style='margin-bottom:8px;'>
         <span class='section-header'>Menu 01</span>
         <h1 style='color:#f7931a; margin:0; font-size:2.4rem;'>Dataset & Visualisasi</h1>
-        <p style='color:#64748b; font-family:Space Mono,monospace; font-size:0.8rem;'>Bitcoin Market Analysis · 2021–2026</p>
+        <p style='color:#64748b; font-family:Space Mono,monospace; font-size:0.8rem;'>Bitcoin Market Analysis · 2021–2026 · Interaktif</p>
     </div>
     """, unsafe_allow_html=True)
 
     # ── Overview stats
-    col1, col2, col3, col4 = st.columns(4)
+    col1, col2, col3, col4, col5 = st.columns(5)
     with col1:
         st.metric("Total Hari", f"{len(df):,}")
     with col2:
-        st.metric("Harga BTC Rata-rata", f"${df['close'].mean():,.0f}")
+        st.metric("Harga Rata-rata", f"${df['close'].mean():,.0f}")
     with col3:
-        st.metric("Harga BTC Tertinggi", f"${df['close'].max():,.0f}")
+        st.metric("Harga Tertinggi", f"${df['close'].max():,.0f}")
     with col4:
-        naik_pct = df['target_direction'].mean()*100
+        st.metric("Harga Terendah", f"${df['close'].min():,.0f}")
+    with col5:
+        naik_pct = df['target_direction'].mean() * 100
         st.metric("Frekuensi Naik", f"{naik_pct:.1f}%")
 
     st.markdown("---")
 
-    # ── Penjelasan Dataset
+    # ── Tentang Dataset
     st.markdown("### 📋 Tentang Dataset")
     st.markdown("""
     <div class='info-box'>
@@ -313,135 +334,482 @@ if "Dataset" in menu:
     </div>
     """, unsafe_allow_html=True)
 
+    # ── Tampilan Dataset Lengkap
+    st.markdown("### 🗃️ Tampilan Dataset")
+
+    with st.expander("⚙️ Filter & Pengaturan Tampilan Dataset", expanded=True):
+        fc1, fc2, fc3 = st.columns([2, 2, 1])
+        with fc1:
+            all_cols = list(df.columns)
+            selected_cols = st.multiselect(
+                "Pilih Kolom yang Ditampilkan",
+                options=all_cols,
+                default=all_cols,
+                key='col_select'
+            )
+        with fc2:
+            date_min = df['date'].min().date()
+            date_max = df['date'].max().date()
+            date_range = st.date_input(
+                "Filter Rentang Tanggal",
+                value=(date_min, date_max),
+                min_value=date_min,
+                max_value=date_max,
+                key='date_range'
+            )
+        with fc3:
+            dir_filter = st.radio(
+                "Filter Target",
+                ["Semua", "Naik (1)", "Turun (0)"],
+                key='dir_filter'
+            )
+
+    df_display = df.copy()
+    if len(date_range) == 2:
+        df_display = df_display[
+            (df_display['date'].dt.date >= date_range[0]) &
+            (df_display['date'].dt.date <= date_range[1])
+        ]
+    if dir_filter == "Naik (1)":
+        df_display = df_display[df_display['target_direction'] == 1]
+    elif dir_filter == "Turun (0)":
+        df_display = df_display[df_display['target_direction'] == 0]
+
+    if selected_cols:
+        df_show = df_display[selected_cols].reset_index(drop=True)
+    else:
+        df_show = df_display.reset_index(drop=True)
+
+    st.caption(f"Menampilkan **{len(df_show):,}** baris · **{len(df_show.columns)}** kolom")
+    st.dataframe(df_show, use_container_width=True, height=400)
+
     st.markdown("---")
-    st.markdown("### 📈 Visualisasi Data")
 
-    # ── VIZ 1: Harga BTC Historis
-    fig1, ax1 = plt.subplots(figsize=(12, 4))
-    fig1.patch.set_facecolor('#0a0e1a')
-    ax1.set_facecolor('#0f1629')
+    # ══════════════════════════════════════════════════════════
+    # VIZ 1 — HARGA BTC HISTORIS (INTERAKTIF)
+    # ══════════════════════════════════════════════════════════
+    st.markdown("### 📈 Visualisasi 1 — Pergerakan Harga Bitcoin")
 
-    df['date'] = pd.to_datetime(df['date'])
-    ax1.plot(df['date'], df['close'], color='#f7931a', linewidth=1.5, alpha=0.9)
-    ax1.fill_between(df['date'], df['close'], alpha=0.08, color='#f7931a')
-    ax1.set_title('Pergerakan Harga Bitcoin (Close Price) 2021–2026',
-                  color='#e2e8f0', fontsize=12, pad=12, fontfamily='monospace')
-    ax1.tick_params(colors='#64748b', labelsize=8)
-    ax1.spines[:].set_color('#1e3a5f')
-    ax1.set_ylabel('USD ($)', color='#64748b', fontsize=9)
-    ax1.yaxis.set_major_formatter(plt.FuncFormatter(lambda x, _: f'${x:,.0f}'))
-    plt.tight_layout()
-    st.pyplot(fig1)
-    st.markdown("""
-    <div class='info-box'>
-    🔍 <b>Insight:</b> Harga Bitcoin menunjukkan volatilitas yang sangat tinggi selama periode 2021–2026.
-    Terdapat dua fase bull market yang signifikan (2021 dan 2024–2025) dengan koreksi tajam di antara keduanya.
-    Harga tertinggi tercatat di atas $124.000, jauh melampaui ATH sebelumnya.
-    </div>
-    """, unsafe_allow_html=True)
+    with st.expander("⚙️ Pengaturan Grafik Harga", expanded=True):
+        vc1, vc2 = st.columns([3, 1])
+        with vc1:
+            price_cols = st.multiselect(
+                "Pilih kolom harga yang ditampilkan:",
+                options=['close', 'open', 'high', 'low'],
+                default=['close'],
+                key='price_select'
+            )
+        with vc2:
+            show_volume = st.checkbox("Tampilkan Volume", value=False, key='show_vol')
+            show_fng    = st.checkbox("Tampilkan FnG Index", value=False, key='show_fng')
 
-    # ── VIZ 2: Distribusi Target
-    col_v1, col_v2 = st.columns(2)
+    if price_cols:
+        color_map = {'close': '#f7931a', 'open': '#3b82f6', 'high': '#10b981', 'low': '#ef4444'}
+        rows = 1 + int(show_volume) + int(show_fng)
+        row_heights = [0.6] + ([0.2] * (rows - 1))
 
-    with col_v1:
-        fig2, ax2 = plt.subplots(figsize=(5, 4))
-        fig2.patch.set_facecolor('#0a0e1a')
-        ax2.set_facecolor('#0f1629')
-        counts = df['target_direction'].value_counts()
-        colors = ['#ef4444', '#10b981']
-        wedges, texts, autotexts = ax2.pie(
-            counts.values, labels=['Turun (0)', 'Naik (1)'],
-            autopct='%1.1f%%', colors=colors,
-            textprops={'color': '#e2e8f0', 'fontsize': 9},
-            startangle=90, wedgeprops={'edgecolor': '#0a0e1a', 'linewidth': 2}
+        subplot_titles = ['Harga BTC (USD)']
+        if show_volume: subplot_titles.append('Volume')
+        if show_fng:    subplot_titles.append('Fear & Greed Index')
+
+        fig_price = make_subplots(
+            rows=rows, cols=1,
+            shared_xaxes=True,
+            vertical_spacing=0.06,
+            row_heights=row_heights,
+            subplot_titles=subplot_titles
         )
-        for at in autotexts:
-            at.set_color('#0a0e1a')
-            at.set_fontweight('bold')
-        ax2.set_title('Distribusi Target (Naik vs Turun)',
-                      color='#e2e8f0', fontsize=10, fontfamily='monospace')
-        plt.tight_layout()
-        st.pyplot(fig2)
 
-    with col_v2:
-        fig3, ax3 = plt.subplots(figsize=(5, 4))
-        fig3.patch.set_facecolor('#0a0e1a')
-        ax3.set_facecolor('#0f1629')
-        ax3.hist(df['fng_score'], bins=30, color='#f7931a', alpha=0.8, edgecolor='#0a0e1a')
-        ax3.axvline(df['fng_score'].mean(), color='#10b981', linestyle='--', linewidth=1.5,
-                    label=f"Mean: {df['fng_score'].mean():.1f}")
-        ax3.set_title('Distribusi Fear & Greed Index',
-                      color='#e2e8f0', fontsize=10, fontfamily='monospace')
-        ax3.tick_params(colors='#64748b', labelsize=8)
-        ax3.spines[:].set_color('#1e3a5f')
-        ax3.set_xlabel('Skor FnG (0=Extreme Fear, 100=Extreme Greed)', color='#64748b', fontsize=8)
-        ax3.legend(fontsize=8, facecolor='#0f1629', labelcolor='#e2e8f0')
-        plt.tight_layout()
-        st.pyplot(fig3)
+        for col_name in price_cols:
+            fig_price.add_trace(go.Scatter(
+                x=df['date'], y=df[col_name],
+                name=col_name.upper(),
+                line=dict(color=color_map.get(col_name, '#ffffff'), width=1.5),
+                fill='tozeroy' if col_name == 'close' and len(price_cols) == 1 else None,
+                fillcolor='rgba(247,147,26,0.05)',
+                hovertemplate=f'<b>{col_name.upper()}</b>: $%{{y:,.0f}}<extra></extra>'
+            ), row=1, col=1)
 
-    st.markdown("""
-    <div class='info-box'>
-    🔍 <b>Insight:</b> Dataset cukup seimbang — 52% hari harga naik vs 48% turun, sehingga model tidak bias.
-    Fear & Greed Index rata-rata berada di kisaran 48 (netral), menandakan pasar berada di kondisi
-    seimbang antara fear dan greed sepanjang periode analisis.
-    </div>
-    """, unsafe_allow_html=True)
+        cur_row = 2
+        if show_volume:
+            fig_price.add_trace(go.Bar(
+                x=df['date'], y=df['volume'],
+                name='Volume',
+                marker_color='#334155',
+                hovertemplate='<b>Volume</b>: %{y:,.0f}<extra></extra>'
+            ), row=cur_row, col=1)
+            cur_row += 1
 
-    # ── VIZ 3: Korelasi Heatmap
-    st.markdown("#### 🔥 Korelasi Antar Fitur")
-    corr_cols = ['close', 'sp500_close', 'gold_close', 'dxy_close', 'fng_score',
-                 'hash_rate', 'btc_vol_7d', 'btc_vol_14d', 'volume', 'target_direction']
-    corr = df[corr_cols].corr()
+        if show_fng:
+            fig_price.add_trace(go.Scatter(
+                x=df['date'], y=df['fng_score'],
+                name='Fear & Greed',
+                line=dict(color='#a855f7', width=1.5),
+                fill='tozeroy', fillcolor='rgba(168,85,247,0.08)',
+                hovertemplate='<b>FnG</b>: %{y:.0f}<extra></extra>'
+            ), row=cur_row, col=1)
+            fig_price.add_hline(y=50, line_dash='dash', line_color='#475569',
+                                annotation_text='Neutral (50)', row=cur_row, col=1)
 
-    fig4, ax4 = plt.subplots(figsize=(10, 7))
-    fig4.patch.set_facecolor('#0a0e1a')
-    ax4.set_facecolor('#0f1629')
-    cmap = sns.diverging_palette(10, 133, as_cmap=True)
-    sns.heatmap(corr, annot=True, fmt='.2f', cmap=cmap, ax=ax4,
-                linewidths=0.5, linecolor='#0a0e1a',
-                annot_kws={'size': 8, 'color': '#e2e8f0'},
-                cbar_kws={'shrink': 0.8})
-    ax4.tick_params(colors='#94a3b8', labelsize=8)
-    ax4.set_title('Heatmap Korelasi Fitur', color='#e2e8f0', fontsize=11, fontfamily='monospace', pad=12)
-    plt.tight_layout()
-    st.pyplot(fig4)
-    st.markdown("""
-    <div class='info-box'>
-    🔍 <b>Insight:</b> Harga BTC (close) berkorelasi positif kuat dengan S&P500 dan Gold, menandakan
-    BTC semakin berperilaku seperti aset risk-on. DXY (Dollar Index) berkorelasi negatif dengan BTC —
-    saat Dollar menguat, BTC cenderung melemah. Volatilitas 7d dan 14d berkorelasi negatif dengan
-    target_direction, artinya periode volatilitas tinggi cenderung diikuti penurunan harga.
-    </div>
-    """, unsafe_allow_html=True)
+        fig_price.update_layout(
+            **PLOTLY_LAYOUT,
+            height=250 + 120 * (rows - 1),
+            showlegend=True,
+        )
+        fig_price.update_yaxes(tickprefix='$', tickformat=',.0f', row=1, col=1)
+        st.plotly_chart(fig_price, use_container_width=True)
 
-    # ── VIZ 4: Feature Importance
-    st.markdown("#### 🏆 Feature Importance (Random Forest Tuned)")
+        st.markdown("""
+        <div class='info-box'>
+        🔍 <b>Insight:</b> Harga Bitcoin menunjukkan volatilitas sangat tinggi. Dua bull market besar terjadi
+        di 2021 dan 2024–2025 dengan koreksi tajam di antaranya. Harga ATH tercatat di atas $124.000.
+        Volume tinggi umumnya muncul bersamaan dengan pergerakan harga yang ekstrem.
+        </div>""", unsafe_allow_html=True)
+    else:
+        st.info("Pilih minimal satu kolom harga untuk ditampilkan.")
+
+    st.markdown("---")
+
+    # ══════════════════════════════════════════════════════════
+    # VIZ 2 — PERBANDINGAN ASET (INTERAKTIF)
+    # ══════════════════════════════════════════════════════════
+    st.markdown("### 🔄 Visualisasi 2 — Perbandingan Antar Aset")
+
+    with st.expander("⚙️ Pengaturan Perbandingan Aset", expanded=True):
+        ac1, ac2 = st.columns([3, 1])
+        with ac1:
+            asset_options = {
+                'BTC Close': 'close',
+                'S&P500': 'sp500_close',
+                'Gold': 'gold_close',
+                'DXY': 'dxy_close',
+                'Hash Rate': 'hash_rate',
+                'Google Trends': 'google_trends_score',
+            }
+            selected_assets = st.multiselect(
+                "Pilih aset/indikator untuk dibandingkan (min. 1):",
+                options=list(asset_options.keys()),
+                default=['BTC Close', 'S&P500', 'Gold'],
+                key='asset_compare'
+            )
+        with ac2:
+            normalize = st.checkbox("Normalisasi (0–100)", value=True, key='normalize',
+                                    help="Normalisasi agar skala semua aset bisa dibandingkan")
+            chart_type_asset = st.radio("Tipe Grafik", ["Line", "Area"], key='chart_asset')
+
+    if selected_assets:
+        asset_colors = {
+            'BTC Close':     '#f7931a',
+            'S&P500':        '#3b82f6',
+            'Gold':          '#f59e0b',
+            'DXY':           '#ef4444',
+            'Hash Rate':     '#10b981',
+            'Google Trends': '#a855f7',
+        }
+        fig_asset = go.Figure()
+        for asset_name in selected_assets:
+            col_key = asset_options[asset_name]
+            series = df[col_key].dropna()
+            y_vals = series
+            if normalize:
+                mn, mx = series.min(), series.max()
+                y_vals = (series - mn) / (mx - mn) * 100 if mx != mn else series * 0
+
+            color = asset_colors.get(asset_name, '#ffffff')
+            if chart_type_asset == "Area":
+                fig_asset.add_trace(go.Scatter(
+                    x=df.loc[series.index, 'date'], y=y_vals,
+                    name=asset_name, mode='lines',
+                    line=dict(color=color, width=1.5),
+                    fill='tozeroy',
+                    fillcolor=color.replace('#', 'rgba(').replace(')', ',0.08)') if color.startswith('#') else color,
+                    hovertemplate=f'<b>{asset_name}</b>: %{{y:.2f}}<extra></extra>'
+                ))
+            else:
+                fig_asset.add_trace(go.Scatter(
+                    x=df.loc[series.index, 'date'], y=y_vals,
+                    name=asset_name, mode='lines',
+                    line=dict(color=color, width=1.5),
+                    hovertemplate=f'<b>{asset_name}</b>: %{{y:.2f}}<extra></extra>'
+                ))
+
+        fig_asset.update_layout(
+            **PLOTLY_LAYOUT,
+            height=420,
+            title=f"Perbandingan Aset {'(Dinormalisasi 0–100)' if normalize else '(Nilai Asli)'}",
+        )
+        st.plotly_chart(fig_asset, use_container_width=True)
+        st.markdown("""
+        <div class='info-box'>
+        🔍 <b>Insight:</b> Normalisasi memungkinkan perbandingan tren relatif antar aset berbeda skala.
+        BTC dan S&P500 menunjukkan korelasi positif yang meningkat sejak 2023, sementara DXY bergerak
+        berlawanan arah dengan BTC (korelasi negatif).
+        </div>""", unsafe_allow_html=True)
+    else:
+        st.info("Pilih minimal satu aset untuk ditampilkan.")
+
+    st.markdown("---")
+
+    # ══════════════════════════════════════════════════════════
+    # VIZ 3 — DISTRIBUSI & STATISTIK (INTERAKTIF)
+    # ══════════════════════════════════════════════════════════
+    st.markdown("### 📊 Visualisasi 3 — Distribusi & Statistik")
+
+    with st.expander("⚙️ Pengaturan Distribusi", expanded=True):
+        dc1, dc2, dc3 = st.columns([2, 2, 1])
+        with dc1:
+            numeric_cols = df.select_dtypes(include=np.number).columns.tolist()
+            numeric_cols = [c for c in numeric_cols if c != 'target_direction']
+            dist_col = st.selectbox(
+                "Pilih kolom untuk distribusi:",
+                options=numeric_cols,
+                index=numeric_cols.index('fng_score') if 'fng_score' in numeric_cols else 0,
+                key='dist_col'
+            )
+        with dc2:
+            bins_count = st.slider("Jumlah Bin", min_value=10, max_value=100, value=30, key='bins')
+        with dc3:
+            split_by_dir = st.checkbox("Pisahkan\nNaik/Turun", value=False, key='split_dir')
+            show_kde = st.checkbox("Tampilkan\nKDE", value=True, key='show_kde')
+
+    fig_dist = go.Figure()
+
+    if split_by_dir:
+        for direction, label, color in [(1, 'Naik (1)', '#10b981'), (0, 'Turun (0)', '#ef4444')]:
+            subset = df[df['target_direction'] == direction][dist_col].dropna()
+            fig_dist.add_trace(go.Histogram(
+                x=subset, name=label,
+                nbinsx=bins_count,
+                marker_color=color,
+                opacity=0.7,
+                hovertemplate=f'<b>{label}</b><br>Nilai: %{{x}}<br>Count: %{{y}}<extra></extra>'
+            ))
+        fig_dist.update_layout(barmode='overlay')
+        if show_kde:
+            for direction, label, color in [(1, 'Naik KDE', '#10b981'), (0, 'Turun KDE', '#ef4444')]:
+                subset = df[df['target_direction'] == direction][dist_col].dropna()
+                from scipy.stats import gaussian_kde
+                kde_x = np.linspace(subset.min(), subset.max(), 300)
+                kde_y = gaussian_kde(subset)(kde_x)
+                scale = len(subset) * (subset.max() - subset.min()) / bins_count
+                fig_dist.add_trace(go.Scatter(
+                    x=kde_x, y=kde_y * scale,
+                    name=label, mode='lines',
+                    line=dict(color=color, width=2, dash='dot'),
+                ))
+    else:
+        subset = df[dist_col].dropna()
+        fig_dist.add_trace(go.Histogram(
+            x=subset, name=dist_col,
+            nbinsx=bins_count,
+            marker_color='#f7931a',
+            opacity=0.8,
+        ))
+        if show_kde:
+            from scipy.stats import gaussian_kde
+            kde_x = np.linspace(subset.min(), subset.max(), 300)
+            kde_y = gaussian_kde(subset)(kde_x)
+            scale = len(subset) * (subset.max() - subset.min()) / bins_count
+            fig_dist.add_trace(go.Scatter(
+                x=kde_x, y=kde_y * scale,
+                name='KDE', mode='lines',
+                line=dict(color='#3b82f6', width=2),
+            ))
+
+    # Mean line
+    mean_val = df[dist_col].mean()
+    fig_dist.add_vline(x=mean_val, line_dash='dash', line_color='#10b981',
+                       annotation_text=f'Mean: {mean_val:.2f}',
+                       annotation_font_color='#10b981')
+
+    fig_dist.update_layout(
+        **PLOTLY_LAYOUT,
+        height=380,
+        title=f"Distribusi: {dist_col}",
+        bargap=0.05,
+    )
+    st.plotly_chart(fig_dist, use_container_width=True)
+
+    # Stats summary
+    sc1, sc2, sc3, sc4, sc5 = st.columns(5)
+    col_data = df[dist_col].dropna()
+    sc1.metric("Mean",   f"{col_data.mean():.2f}")
+    sc2.metric("Median", f"{col_data.median():.2f}")
+    sc3.metric("Std",    f"{col_data.std():.2f}")
+    sc4.metric("Min",    f"{col_data.min():.2f}")
+    sc5.metric("Max",    f"{col_data.max():.2f}")
+
+    st.markdown("---")
+
+    # ══════════════════════════════════════════════════════════
+    # VIZ 4 — KORELASI HEATMAP (INTERAKTIF)
+    # ══════════════════════════════════════════════════════════
+    st.markdown("### 🔥 Visualisasi 4 — Korelasi Antar Fitur")
+
+    with st.expander("⚙️ Pengaturan Heatmap Korelasi", expanded=True):
+        all_numeric = df.select_dtypes(include=np.number).columns.tolist()
+        default_corr = ['close', 'sp500_close', 'gold_close', 'dxy_close',
+                        'fng_score', 'hash_rate', 'btc_vol_7d', 'btc_vol_14d',
+                        'volume', 'target_direction']
+        corr_cols_sel = st.multiselect(
+            "Pilih kolom untuk heatmap korelasi:",
+            options=all_numeric,
+            default=[c for c in default_corr if c in all_numeric],
+            key='corr_cols'
+        )
+
+    if len(corr_cols_sel) >= 2:
+        corr_matrix = df[corr_cols_sel].corr().round(2)
+        fig_corr = go.Figure(data=go.Heatmap(
+            z=corr_matrix.values,
+            x=corr_matrix.columns,
+            y=corr_matrix.index,
+            colorscale=[
+                [0.0,  '#ef4444'],
+                [0.5,  '#0f1629'],
+                [1.0,  '#10b981'],
+            ],
+            zmid=0, zmin=-1, zmax=1,
+            text=corr_matrix.values,
+            texttemplate='%{text:.2f}',
+            textfont=dict(size=10, color='#e2e8f0'),
+            hovertemplate='<b>%{x}</b> vs <b>%{y}</b><br>Korelasi: %{z:.3f}<extra></extra>',
+            colorbar=dict(
+                tickfont=dict(color='#94a3b8'),
+                title=dict(text='r', font=dict(color='#94a3b8')),
+                bgcolor='#0f1629',
+            )
+        ))
+        fig_corr.update_layout(
+            **PLOTLY_LAYOUT,
+            height=520,
+            title='Heatmap Korelasi — Hover untuk detail',
+        )
+        st.plotly_chart(fig_corr, use_container_width=True)
+        st.markdown("""
+        <div class='info-box'>
+        🔍 <b>Insight:</b> BTC (close) berkorelasi positif kuat dengan S&P500 dan Gold — menandakan BTC
+        semakin berperilaku seperti aset risk-on. DXY berkorelasi negatif: Dollar kuat → BTC melemah.
+        Volatilitas 7d & 14d berkorelasi negatif dengan <code>target_direction</code>.
+        </div>""", unsafe_allow_html=True)
+    else:
+        st.info("Pilih minimal 2 kolom untuk menampilkan heatmap.")
+
+    st.markdown("---")
+
+    # ══════════════════════════════════════════════════════════
+    # VIZ 5 — SCATTER PLOT (INTERAKTIF)
+    # ══════════════════════════════════════════════════════════
+    st.markdown("### 🔵 Visualisasi 5 — Scatter Plot Antar Variabel")
+
+    with st.expander("⚙️ Pengaturan Scatter Plot", expanded=True):
+        sp1, sp2, sp3 = st.columns(3)
+        num_cols_scatter = df.select_dtypes(include=np.number).columns.tolist()
+        with sp1:
+            x_axis = st.selectbox("Sumbu X", num_cols_scatter,
+                                   index=num_cols_scatter.index('fng_score'), key='scatter_x')
+        with sp2:
+            y_axis = st.selectbox("Sumbu Y", num_cols_scatter,
+                                   index=num_cols_scatter.index('close'), key='scatter_y')
+        with sp3:
+            color_by_dir = st.checkbox("Warnai berdasarkan\nNaik/Turun", value=True, key='scatter_color')
+
+    scatter_df = df[[x_axis, y_axis, 'target_direction', 'date']].dropna()
+    if color_by_dir:
+        fig_scatter = go.Figure()
+        for direction, label, color in [(1, 'Naik (1)', '#10b981'), (0, 'Turun (0)', '#ef4444')]:
+            mask = scatter_df['target_direction'] == direction
+            fig_scatter.add_trace(go.Scatter(
+                x=scatter_df.loc[mask, x_axis],
+                y=scatter_df.loc[mask, y_axis],
+                mode='markers',
+                name=label,
+                marker=dict(color=color, size=4, opacity=0.5),
+                hovertemplate=f'<b>{x_axis}</b>: %{{x:.2f}}<br><b>{y_axis}</b>: %{{y:.2f}}<extra>{label}</extra>'
+            ))
+    else:
+        fig_scatter = go.Figure(go.Scatter(
+            x=scatter_df[x_axis], y=scatter_df[y_axis],
+            mode='markers',
+            marker=dict(color='#f7931a', size=4, opacity=0.5),
+            hovertemplate=f'<b>{x_axis}</b>: %{{x:.2f}}<br><b>{y_axis}</b>: %{{y:.2f}}<extra></extra>'
+        ))
+
+    fig_scatter.update_layout(
+        **PLOTLY_LAYOUT,
+        height=420,
+        title=f'Scatter: {x_axis} vs {y_axis}',
+        xaxis_title=x_axis,
+        yaxis_title=y_axis,
+    )
+    st.plotly_chart(fig_scatter, use_container_width=True)
+
+    st.markdown("---")
+
+    # ══════════════════════════════════════════════════════════
+    # VIZ 6 — FEATURE IMPORTANCE (INTERAKTIF)
+    # ══════════════════════════════════════════════════════════
+    st.markdown("### 🏆 Visualisasi 6 — Feature Importance (Random Forest Tuned)")
+
     importances = model.feature_importances_
-    fi_df = pd.DataFrame({'Fitur': FITUR_KOLOM, 'Importance': importances}).sort_values('Importance', ascending=True)
+    fi_df = pd.DataFrame({
+        'Fitur': FITUR_KOLOM,
+        'Importance': importances,
+        'Kategori': ['Top 6 (Input User)' if f in TOP6 else 'Fitur Random' for f in FITUR_KOLOM]
+    }).sort_values('Importance', ascending=True)
 
-    fig5, ax5 = plt.subplots(figsize=(9, 5))
-    fig5.patch.set_facecolor('#0a0e1a')
-    ax5.set_facecolor('#0f1629')
-    colors_bar = ['#f7931a' if f in TOP6 else '#334155' for f in fi_df['Fitur']]
-    bars = ax5.barh(fi_df['Fitur'], fi_df['Importance'], color=colors_bar, edgecolor='#0a0e1a')
-    ax5.tick_params(colors='#94a3b8', labelsize=8)
-    ax5.spines[:].set_color('#1e3a5f')
-    ax5.set_xlabel('Importance Score', color='#64748b', fontsize=9)
-    ax5.set_title('Feature Importance — Top 6 Fitur (Oranye)', color='#e2e8f0', fontsize=10, fontfamily='monospace')
-    orange_patch = mpatches.Patch(color='#f7931a', label='Top 6 Fitur (Input User)')
-    gray_patch = mpatches.Patch(color='#334155', label='Fitur Random')
-    ax5.legend(handles=[orange_patch, gray_patch], fontsize=8,
-               facecolor='#0f1629', labelcolor='#e2e8f0')
-    plt.tight_layout()
-    st.pyplot(fig5)
+    with st.expander("⚙️ Pengaturan Feature Importance", expanded=True):
+        fi1, fi2 = st.columns([3, 1])
+        with fi1:
+            show_top = st.slider("Tampilkan N fitur teratas:", 3, len(fi_df), len(fi_df), key='fi_top')
+        with fi2:
+            fi_type = st.radio("Tampilkan:", ["Semua", "Top 6 Saja", "Random Saja"], key='fi_type')
+
+    fi_filtered = fi_df.tail(show_top)
+    if fi_type == "Top 6 Saja":
+        fi_filtered = fi_filtered[fi_filtered['Kategori'] == 'Top 6 (Input User)']
+    elif fi_type == "Random Saja":
+        fi_filtered = fi_filtered[fi_filtered['Kategori'] == 'Fitur Random']
+
+    fi_colors = ['#f7931a' if k == 'Top 6 (Input User)' else '#334155' for k in fi_filtered['Kategori']]
+
+    fig_fi = go.Figure(go.Bar(
+        x=fi_filtered['Importance'],
+        y=fi_filtered['Fitur'],
+        orientation='h',
+        marker=dict(color=fi_colors, line=dict(color='#0a0e1a', width=0.5)),
+        text=[f"{v:.4f}" for v in fi_filtered['Importance']],
+        textposition='outside',
+        textfont=dict(color='#94a3b8', size=10),
+        hovertemplate='<b>%{y}</b><br>Importance: %{x:.4f}<extra></extra>',
+        customdata=fi_filtered['Kategori'],
+        name=''
+    ))
+
+    fig_fi.add_trace(go.Bar(
+        x=[None], y=[None], name='Top 6 (Input User)',
+        marker_color='#f7931a', showlegend=True
+    ))
+    fig_fi.add_trace(go.Bar(
+        x=[None], y=[None], name='Fitur Random',
+        marker_color='#334155', showlegend=True
+    ))
+
+    fig_fi.update_layout(
+        **PLOTLY_LAYOUT,
+        height=max(350, len(fi_filtered) * 38 + 80),
+        title='Feature Importance — Hover untuk nilai detail',
+        xaxis_title='Importance Score',
+        showlegend=True,
+        barmode='relative',
+    )
+    st.plotly_chart(fig_fi, use_container_width=True)
     st.markdown("""
     <div class='info-box'>
-    🔍 <b>Insight:</b> Fitur makroekonomi mendominasi prediksi — <b>Gold Close</b>, <b>S&P500</b>, dan
-    <b>DXY</b> adalah tiga fitur terpenting. Ini mengkonfirmasi bahwa pergerakan Bitcoin semakin
-    terintegrasi dengan dinamika pasar keuangan global. <b>BTC Vol 14d</b> dan <b>Close price</b>
-    juga berperan signifikan sebagai indikator teknikal.
-    </div>
-    """, unsafe_allow_html=True)
+    🔍 <b>Insight:</b> Fitur makroekonomi mendominasi — <b>sp500_close</b>, <b>gold_close</b>, dan <b>dxy_close</b>
+    adalah tiga terpenting. BTC semakin terintegrasi dengan pasar keuangan global.
+    <b>btc_vol_14d</b> dan <b>close</b> juga signifikan sebagai indikator teknikal.
+    </div>""", unsafe_allow_html=True)
 
 
 # ══════════════════════════════════════════════════════════════════════════════
@@ -474,49 +842,49 @@ elif "Prediksi" in menu:
         st.markdown('<p class="section-header">🥇 Gold Close (Harga Emas)</p>', unsafe_allow_html=True)
         gold_close = st.number_input(
             "Harga Emas (USD/troy oz)",
-            min_value=0.0,
-            max_value=None,
+            min_value=float(stats['gold_close']['min']),
+            max_value=float(stats['gold_close']['max']),
             value=float(stats['gold_close']['mean']),
             step=10.0, key='gold',
-            help=f"Rata-rata historis: ${stats['gold_close']['mean']:.0f}"
+            help=f"Range dataset: ${stats['gold_close']['min']:.0f} – ${stats['gold_close']['max']:.0f}"
         )
 
         st.markdown('<p class="section-header">📈 S&P500 Close</p>', unsafe_allow_html=True)
         sp500_close = st.number_input(
             "Indeks S&P500",
-            min_value=0.0,
-            max_value=None,
+            min_value=float(stats['sp500_close']['min']),
+            max_value=float(stats['sp500_close']['max']),
             value=float(stats['sp500_close']['mean']),
             step=10.0, key='sp500',
-            help=f"Rata-rata historis: {stats['sp500_close']['mean']:.0f}"
+            help=f"Range dataset: {stats['sp500_close']['min']:.0f} – {stats['sp500_close']['max']:.0f}"
         )
 
         st.markdown('<p class="section-header">💵 DXY Close (Indeks Dollar)</p>', unsafe_allow_html=True)
         dxy_close = st.number_input(
             "US Dollar Index",
-            min_value=0.0,
-            max_value=None,
+            min_value=float(stats['dxy_close']['min']),
+            max_value=float(stats['dxy_close']['max']),
             value=float(stats['dxy_close']['mean']),
             step=0.1, key='dxy',
-            help=f"Rata-rata historis: {stats['dxy_close']['mean']:.1f}"
+            help=f"Range dataset: {stats['dxy_close']['min']:.1f} – {stats['dxy_close']['max']:.1f}"
         )
 
     with col2:
         st.markdown('<p class="section-header">₿ BTC Close Price</p>', unsafe_allow_html=True)
         close = st.number_input(
             "Harga BTC Hari Ini (USD)",
-            min_value=0.0,
-            max_value=None,
+            min_value=float(stats['close']['min']),
+            max_value=float(stats['close']['max']),
             value=float(stats['close']['mean']),
             step=100.0, key='close',
-            help=f"Rata-rata historis: ${stats['close']['mean']:.0f}"
+            help=f"Range dataset: ${stats['close']['min']:.0f} – ${stats['close']['max']:.0f}"
         )
 
         st.markdown('<p class="section-header">😱 Fear & Greed Index</p>', unsafe_allow_html=True)
         fng_score = st.slider(
             "Skor (0=Extreme Fear, 100=Extreme Greed)",
-            min_value=0,
-            max_value=100,
+            min_value=int(stats['fng_score']['min']),
+            max_value=int(stats['fng_score']['max']),
             value=int(stats['fng_score']['mean']),
             key='fng'
         )
@@ -525,14 +893,14 @@ elif "Prediksi" in menu:
 
         st.markdown('<p class="section-header">📉 BTC Volatilitas 14 Hari</p>', unsafe_allow_html=True)
         btc_vol_14d = st.number_input(
-            "Volatilitas 14 Hari",
-            min_value=0.0,
-            max_value=None,
+            "Volatilitas 14 Hari (0.00 – 0.10)",
+            min_value=float(stats['btc_vol_14d']['min']),
+            max_value=float(stats['btc_vol_14d']['max']),
             value=float(stats['btc_vol_14d']['mean']),
             step=0.001, format="%.4f", key='vol14',
-            help=f"Rata-rata historis: {stats['btc_vol_14d']['mean']:.4f}"
+            help=f"Range dataset: {stats['btc_vol_14d']['min']:.4f} – {stats['btc_vol_14d']['max']:.4f}"
         )
-        
+
     st.markdown("---")
 
     # Random seed info
